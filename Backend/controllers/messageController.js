@@ -180,7 +180,7 @@ exports.deleteMessage = asyncHandler(async (req, res, next) => {
   }
 
   // Check if user is allowed to delete this message
-  const isRecipient = message.recipients.includes(req.user.id);
+  const isRecipient = message.recipients.some(r => r.toString() === req.user.id);
   const isSender = message.sender.toString() === req.user.id;
 
   if (!isRecipient && !isSender && req.user.role !== 'admin') {
@@ -199,7 +199,7 @@ exports.deleteMessage = asyncHandler(async (req, res, next) => {
     return next(new ErrorResponse('Not authorized to delete this message', 401));
   }
 
-  await message.remove();
+  await message.deleteOne();
 
   // Create activity record
   await Activity.create({

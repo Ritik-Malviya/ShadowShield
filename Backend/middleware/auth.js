@@ -29,9 +29,9 @@ exports.protect = asyncHandler(async (req, res, next) => {
 
     // Get user from the token
     req.user = await User.findById(decoded.id);
-
-    // Record the IP address
-    req.ip = req.headers['x-forwarded-for'] || req.connection.remoteAddress;
+    if (!req.user) {
+      return next(new ErrorResponse('Not authorized to access this route', 401));
+    }
 
     next();
   } catch (err) {
@@ -42,10 +42,10 @@ exports.protect = asyncHandler(async (req, res, next) => {
 // Grant access to specific roles
 exports.authorize = (...roles) => {
   return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
+    if (!req.user || !roles.includes(req.user.role)) {
       return next(
         new ErrorResponse(
-          `User role ${req.user.role} is not authorized to access this route`,
+          `User role ${req.user ? req.user.role : 'unknown'} is not authorized to access this route`,
           403
         )
       );

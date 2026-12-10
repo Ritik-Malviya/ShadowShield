@@ -1,38 +1,92 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   FileText, 
   Upload, 
   Download, 
   Trash2, 
   Shield, 
-  AlertTriangle,
   Lock,
   Clock
 } from 'lucide-react';
 import { Button } from '../ui/button';
-import { fileAPI } from '../../services/api';
+import { toast } from '../ui/use-toast';
+import { extractApiError, fileAPI } from '../../services/api';
 import FileUploadModal from './FileUploadModal';
 
 const FileDashboard = () => {
-  const [files, setFiles] = useState([]);
+  const [files, setFiles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
-  
-  useEffect(() => {
-    const loadFiles = async () => {
-      setLoading(true);
-      try {
-        const response = await fileAPI.getFiles();
-        setFiles(response.data.data || []);
-      } catch (error) {
-        console.error('Failed to load files:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    loadFiles();
+  const [busyFileId, setBusyFileId] = useState<string | null>(null);
+
+  const loadFiles = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fileAPI.getFiles();
+      setFiles(response.data.data || []);
+    } catch (error) {
+      console.error('Failed to load files:', error);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadFiles();
+  }, [loadFiles]);
+
+  const handleDownload = async (file: any) => {
+    if (!file?._id) return;
+    setBusyFileId(file._id);
+    try {
+      const response = await fileAPI.downloadFile(file._id);
+      const blob = new Blob([response.data], { type: file.type || 'application/octet-stream' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', file.originalName || 'download');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      toast({
+        title: 'Download Complete',
+        description: `${file.originalName} downloaded successfully.`,
+      });
+    } catch (err: any) {
+      const message = await extractApiError(err, 'Failed to download file.');
+      toast({
+        title: 'Download Failed',
+        description: message,
+        variant: 'destructive',
+      });
+    } finally {
+      setBusyFileId(null);
+    }
+  };
+
+  const handleDelete = async (file: any) => {
+    if (!file?._id) return;
+    setBusyFileId(file._id);
+    try {
+      await fileAPI.deleteFile(file._id);
+      setFiles((prev) => prev.filter((item) => item._id !== file._id));
+      toast({
+        title: 'File Deleted',
+        description: `${file.originalName} has been permanently deleted.`,
+      });
+    } catch (err: any) {
+      const message = await extractApiError(err, 'Failed to delete file.');
+      toast({
+        title: 'Delete Failed',
+        description: message,
+        variant: 'destructive',
+      });
+    } finally {
+      setBusyFileId(null);
+    }
+  };
   
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
@@ -119,10 +173,24 @@ const FileDashboard = () => {
                 </div>
                 
                 <div className="flex space-x-2 ml-4">
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-900/20">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-900/20"
+                    onClick={() => handleDownload(file)}
+                    disabled={busyFileId === file._id}
+                    title="Download file"
+                  >
                     <Download className="h-4 w-4" />
                   </Button>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-red-400 hover:text-red-300 hover:bg-red-900/20">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-red-400 hover:text-red-300 hover:bg-red-900/20"
+                    onClick={() => handleDelete(file)}
+                    disabled={busyFileId === file._id}
+                    title="Delete file"
+                  >
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
@@ -142,7 +210,8 @@ const FileDashboard = () => {
       
       <FileUploadModal 
         open={uploadModalOpen} 
-        onOpenChange={setUploadModalOpen} 
+        onOpenChange={setUploadModalOpen}
+        onUploadComplete={loadFiles}
       />
     </div>
   );

@@ -68,20 +68,33 @@ app.use(fileupload({
   responseOnLimit: "File size limit has been reached"
 }));
 
-// Enable CORS with appropriate origins for deployment
+const isProduction = process.env.NODE_ENV === 'production';
+const configuredFrontendOrigins = process.env.FRONTEND_URL
+  ? process.env.FRONTEND_URL.split(',').map((url) => url.trim().replace(/\/+$/, '')).filter(Boolean)
+  : [];
+
+const allowedOrigins = [
+  ...configuredFrontendOrigins,
+  'https://frontend-ritiks-projects-9f564ec3.vercel.app',
+  'https://shadowshield.vercel.app',
+  'https://shadowshield-frontend.vercel.app',
+  ...(!isProduction ? ['http://localhost:5173', 'http://127.0.0.1:5173'] : [])
+];
+
+const isLocalDevOrigin = (origin) =>
+  !isProduction && /^https?:\/\/(localhost|127\.0\.0\.1):(517\d|417\d|3000)$/.test(origin);
+
+// Enable CORS with appropriate origins for local development and deployment
 app.use(cors({
   origin: function(origin, callback) {
     // Allow requests with no origin (like mobile apps, curl, Postman)
-    if(!origin) return callback(null, true);
-    
-    const allowedOrigins = [
-      'https://frontend-ritiks-projects-9f564ec3.vercel.app',
-      'https://shadowshield.vercel.app',
-      'https://shadowshield-frontend.vercel.app'
-    ];
-    
-    // Check if the origin is allowed
-    if(allowedOrigins.indexOf(origin) !== -1 || origin.match(/\.vercel\.app$/)) {
+    if (!origin) return callback(null, true);
+
+    if (
+      allowedOrigins.indexOf(origin) !== -1 ||
+      isLocalDevOrigin(origin) ||
+      origin.match(/\.vercel\.app$/)
+    ) {
       callback(null, true);
     } else {
       callback(new Error('Not allowed by CORS'));
@@ -119,10 +132,7 @@ app.get('/health', (req, res) => {
     timestamp: new Date().toISOString(),
     cors: {
       origin: req.headers.origin || 'Not provided',
-      allowedOrigins: [
-        'https://frontend-ritiks-projects-9f564ec3.vercel.app',
-        'https://shadowshield.vercel.app'
-      ]
+      allowedOrigins
     },
     environment: process.env.NODE_ENV,
     info: 'If you see this message, CORS is properly configured for your origin'
@@ -132,8 +142,11 @@ app.get('/health', (req, res) => {
 // Serve static files in production
 if (process.env.NODE_ENV === 'production') {
   app.use(express.static(path.join(__dirname, '../Frontend/dist')));
-  
-  app.get('*', (req, res) => {
+
+  app.get('*', (req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) {
+      return next();
+    }
     res.sendFile(path.join(__dirname, '../Frontend/dist/index.html'));
   });
 }

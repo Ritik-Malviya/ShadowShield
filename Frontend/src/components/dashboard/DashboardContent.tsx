@@ -2,21 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { 
-  Shield, Lock, FileText, MessageSquare, 
-  Activity, AlertTriangle, Users, Check, Loader2
+  Shield, Lock, FileText,
+  AlertTriangle, Loader2, ShieldAlert, User as UserIcon
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { activityAPI, securityAPI, fileAPI, messageAPI } from '@/services/api';
+import { activityAPI, securityAPI, fileAPI } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import AISecurityLog from '../security/AISecurityLog';
-import DataInjectionDefense from '../security/DataInjectionDefense';
-import OneTimeAccessGenerator from '../security/OneTimeAccessGenerator';
-import ActivityFeed from './ActivityFeed'; // Import the ActivityFeed component
-import SecurityStatusCard from './SecurityStatusCard';
-// import RecentActivitiesCard from '../cards/RecentActivitiesCard';
-// import SystemResourcesCard from '../cards/SystemResourcesCard';
-// import ThreatMapCard from '../cards/ThreatMapCard';
-// import ActionCenterCard from '../cards/ActionCenterCard';
+import ActivityFeed, { ActivityItem } from './ActivityFeed';
 
 interface SecurityStats {
   counts: {
@@ -43,7 +36,8 @@ interface SecurityEvent {
   _id: string;
   type: string;
   message: string;
-  timestamp: string;
+  createdAt?: string;
+  timestamp?: string;
   location?: string;
   ip?: string;
   user?: string;
@@ -67,9 +61,7 @@ const DashboardContent = () => {
     recentCritical: []
   });
   const [fileStats, setFileStats] = useState({ count: 0 });
-  const [messageStats, setMessageStats] = useState({ count: 0 });
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -94,19 +86,12 @@ const DashboardContent = () => {
           }
         }
         
-        // Get file and message counts
+        // Get file count
         try {
           const filesRes = await fileAPI.getFiles();
           setFileStats({ count: filesRes.data.count || 0 });
         } catch (error) {
           console.error('Error fetching file stats:', error);
-        }
-        
-        try {
-          const messagesRes = await messageAPI.getMessages();
-          setMessageStats({ count: messagesRes.data.count || 0 });
-        } catch (error) {
-          console.error('Error fetching message stats:', error);
         }
       } catch (error) {
         console.error('Error fetching dashboard data:', error);
@@ -126,6 +111,19 @@ const DashboardContent = () => {
       </div>
     );
   }
+
+  const mappedActivities: ActivityItem[] = activities.map((act) => ({
+    id: act._id,
+    type: (['upload', 'access', 'expiration', 'destruction', 'security', 'authentication'].includes(act.type)
+      ? act.type
+      : 'security') as ActivityItem['type'],
+    title: act.title,
+    description: act.description,
+    timestamp: act.createdAt ? new Date(act.createdAt).toLocaleString() : 'Unknown',
+    securityLevel: (['low', 'medium', 'high'].includes(act.importance)
+      ? act.importance
+      : 'medium') as ActivityItem['securityLevel'],
+  }));
 
   // Create the stat cards array with the data we have
   const statCards: StatCard[] = [
@@ -148,9 +146,9 @@ const DashboardContent = () => {
       color: "text-blue-500"
     },
     {
-      title: "Secure Messages",
-      value: messageStats.count,
-      icon: <MessageSquare className="h-5 w-5 text-purple-500" />,
+      title: "Recent Activities",
+      value: activities.length,
+      icon: <ShieldAlert className="h-5 w-5 text-purple-500" />,
       color: "text-purple-500"
     },
     {
@@ -165,8 +163,8 @@ const DashboardContent = () => {
     <div className="container mx-auto p-4 sm:p-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold mb-1">Mission Control Center</h1>
-          <p className="text-gray-400">Welcome back, {user?.name || 'Agent'}</p>
+          <h1 className="text-2xl font-bold mb-1">Security Dashboard</h1>
+          <p className="text-gray-400">Welcome back, {user?.name || 'User'}</p>
         </div>
         
         <div className="flex space-x-3 mt-4 md:mt-0">
@@ -175,15 +173,15 @@ const DashboardContent = () => {
             className="flex items-center space-x-2"
           >
             <Lock className="h-4 w-4" />
-            <span>Secure Upload</span>
+            <span>Manage Secure Files</span>
           </Button>
           <Button 
             variant="outline"
-            onClick={() => navigate('/messages')}
+            onClick={() => navigate('/security-log')}
             className="flex items-center space-x-2"
           >
-            <MessageSquare className="h-4 w-4" />
-            <span>Send Message</span>
+            <ShieldAlert className="h-4 w-4" />
+            <span>Security Log</span>
           </Button>
         </div>
       </div>
@@ -208,15 +206,14 @@ const DashboardContent = () => {
         <div className="lg:col-span-2 space-y-6">
           <Card className="bg-gray-900 border-gray-800">
             <CardHeader className="pb-2">
-              <CardTitle className="text-yellow-500">Security Operations Center</CardTitle>
+              <CardTitle className="text-yellow-500">Security Events</CardTitle>
             </CardHeader>
             <CardContent>
               <AISecurityLog />
             </CardContent>
           </Card>
           
-          {/* Add the ActivityFeed component here */}
-          <ActivityFeed maxItems={5} />
+          <ActivityFeed activities={mappedActivities} maxItems={5} />
         </div>
         
         <div className="space-y-6">
@@ -225,8 +222,29 @@ const DashboardContent = () => {
               <CardTitle className="text-yellow-500">Quick Actions</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <OneTimeAccessGenerator />
-              <DataInjectionDefense />
+              <Button
+                onClick={() => navigate('/files')}
+                className="w-full justify-start"
+              >
+                <FileText className="h-4 w-4 mr-2" />
+                Upload & Share Encrypted File
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => navigate('/security-log')}
+                className="w-full justify-start"
+              >
+                <ShieldAlert className="h-4 w-4 mr-2" />
+                Review Security Events
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => navigate('/profile')}
+                className="w-full justify-start"
+              >
+                <UserIcon className="h-4 w-4 mr-2" />
+                View Account Profile
+              </Button>
             </CardContent>
           </Card>
         </div>
@@ -244,7 +262,7 @@ const DashboardContent = () => {
                   <div className="flex-1">
                     <p className="text-red-300">{event.message}</p>
                     <p className="text-xs text-gray-400">
-                      {new Date(event.timestamp).toLocaleString()} 
+                      {new Date(event.createdAt || event.timestamp || Date.now()).toLocaleString()} 
                       {event.location && ` • ${event.location}`}
                     </p>
                   </div>

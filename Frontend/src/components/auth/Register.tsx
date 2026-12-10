@@ -106,60 +106,13 @@ const Register = () => {
     try {
       console.log("Register submit with API URL:", import.meta.env.VITE_API_URL);
       
-      // First try using the auth context register function
-      try {
-        await register(formData.name, formData.email, formData.password);
-        
-        // Show success state with session ID
-        setRegisterSuccess(true);
-        setSessionIdDisplay(localStorage.getItem('sessionId'));
-        
-        // Navigate after a short delay to show session ID
-        setTimeout(() => {
-          navigate('/dashboard');
-        }, 2000);
-        
-        return; // Exit early if successful
-      } catch (error: any) {
-        console.error('Registration using auth context failed:', error);
-        // Fall through to direct API approach
-      }
-      
-      // Direct API approach as a fallback
-      console.log("Attempting direct API registration as fallback");
-      const PRODUCTION_API_URL = 'https://shadowshield-backend.onrender.com';
-      
-      const response = await fetch(`${PRODUCTION_API_URL}/api/auth/register`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          name: formData.name, 
-          email: formData.email, 
-          password: formData.password
-        })
-      });
-      
-      if (!response.ok) {
-        throw new Error(`Registration failed: ${response.statusText}`);
-      }
-      
-      const data = await response.json();
-      
-      // Store token and user data
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('userId', data.user.id);
-      
-      // Generate a session ID
-      const sessionId = Math.random().toString(36).substring(2, 15);
-      localStorage.setItem('sessionId', sessionId);
-      
-      // Show success state
+      await register(formData.name, formData.email, formData.password);
+
+      // Show success state with session ID
       setRegisterSuccess(true);
-      setSessionIdDisplay(sessionId);
-      
-      // Navigate after a short delay
+      setSessionIdDisplay(localStorage.getItem('sessionId'));
+
+      // Navigate after a short delay to show session ID
       setTimeout(() => {
         navigate('/dashboard');
       }, 2000);

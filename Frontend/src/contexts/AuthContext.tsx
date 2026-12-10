@@ -1,9 +1,5 @@
 import React, { createContext, useState, useContext, useEffect, ReactNode } from 'react';
 import { authAPI } from '../services/api';
-import axios from 'axios';
-
-// IMPORTANT: Hardcoded production URL to solve connection issues
-const PRODUCTION_API_URL = 'https://shadowshield-backend.onrender.com';
 
 // Define types
 type User = {
@@ -60,39 +56,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       console.log(`Attempting to login with email: ${email}`);
       console.log("API URL:", import.meta.env.VITE_API_URL || 'Environment variable not set');
       
-      // Try multiple approaches to handle different deployment scenarios
-      let res;
-      let loginSuccessful = false;
-      let error;
-      
-      // Approach 1: Standard API call through service
-      try {
-        console.log("Trying standard API login");
-        res = await authAPI.login({ email, password });
-        loginSuccessful = true;
-      } catch (err) {
-        console.warn("Standard login approach failed:", err);
-        error = err;
-      }
-      
-      // Approach 2: Direct API call with full production URL if first attempt failed
-      if (!loginSuccessful) {
-        try {
-          console.log("Trying direct URL approach:", `${PRODUCTION_API_URL}/api/auth/login`);
-          res = await axios.post(`${PRODUCTION_API_URL}/api/auth/login`, { email, password }, {
-            headers: { 'Content-Type': 'application/json' }
-          });
-          loginSuccessful = true;
-        } catch (err) {
-          console.warn("Direct URL approach failed:", err);
-          error = err;
-        }
-      }
-      
-      // If all approaches failed, throw the last error
-      if (!loginSuccessful) {
-        throw error;
-      }
+      const res = await authAPI.login({ email, password });
       
       console.log("Login API response:", res.data);
       
@@ -137,39 +101,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       console.log(`Attempting to register with email: ${email}`);
       console.log("API URL:", import.meta.env.VITE_API_URL || 'Environment variable not set');
       
-      // Try multiple approaches to handle different deployment scenarios
-      let res;
-      let registerSuccessful = false;
-      let error;
-      
-      // Approach 1: Standard API call through service
-      try {
-        console.log("Trying standard API registration");
-        res = await authAPI.register({ name, email, password });
-        registerSuccessful = true;
-      } catch (err) {
-        console.warn("Standard registration approach failed:", err);
-        error = err;
-      }
-      
-      // Approach 2: Direct API call with full production URL if first attempt failed
-      if (!registerSuccessful) {
-        try {
-          console.log("Trying direct URL approach:", `${PRODUCTION_API_URL}/api/auth/register`);
-          res = await axios.post(`${PRODUCTION_API_URL}/api/auth/register`, { name, email, password }, {
-            headers: { 'Content-Type': 'application/json' }
-          });
-          registerSuccessful = true;
-        } catch (err) {
-          console.warn("Direct URL approach failed:", err);
-          error = err;
-        }
-      }
-      
-      // If all approaches failed, throw the last error
-      if (!registerSuccessful) {
-        throw error;
-      }
+      const res = await authAPI.register({ name, email, password });
       
       console.log("Registration API response:", res.data);
       const { token, user } = res.data;

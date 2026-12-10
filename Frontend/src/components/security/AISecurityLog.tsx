@@ -3,6 +3,7 @@ import { Shield, AlertTriangle, Clock, User, Map, Cpu, Eye, Lock, Keyboard, Info
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { securityAPI } from '@/services/api';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface SecurityEvent {
   _id: string;
@@ -23,6 +24,8 @@ interface SecurityEvent {
 }
 
 const AISecurityLog = () => {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [securityEvents, setSecurityEvents] = useState<SecurityEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -98,10 +101,12 @@ const AISecurityLog = () => {
   return (
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
-        <h2 className="text-2xl font-bold text-white">AI Security Log</h2>
-        <Button onClick={generateDemoEvents} disabled={isLoading}>
-          Generate Demo Events
-        </Button>
+        <h2 className="text-2xl font-bold text-white">Security Event Log</h2>
+        {isAdmin && (
+          <Button onClick={generateDemoEvents} disabled={isLoading}>
+            Generate Demo Events
+          </Button>
+        )}
       </div>
       
       {error && (
@@ -121,13 +126,15 @@ const AISecurityLog = () => {
             {securityEvents.length === 0 ? (
               <div className="text-center p-8 border border-gray-800 rounded-lg">
                 <p className="text-gray-400">No security events found</p>
-                <Button 
-                  variant="outline" 
-                  onClick={generateDemoEvents} 
-                  className="mt-4"
-                >
-                  Generate Demo Events
-                </Button>
+                {isAdmin && (
+                  <Button 
+                    variant="outline" 
+                    onClick={generateDemoEvents} 
+                    className="mt-4"
+                  >
+                    Generate Demo Events
+                  </Button>
+                )}
               </div>
             ) : (
               securityEvents.map((event) => (

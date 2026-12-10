@@ -28,19 +28,13 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
-  define: {
-    // Ensure environment variables are properly exposed
-    'import.meta.env.VITE_API_URL': 
-      JSON.stringify(process.env.VITE_API_URL || 'https://shadowshield-backend.onrender.com')
-  },
   server: {
     // @ts-ignore
     allowedHosts: true,
     proxy: process.env.NODE_ENV === "development" ? {
       '/api': {
-        target: 'https://shadowshield-backend.onrender.com',
+        target: process.env.VITE_API_URL || 'http://localhost:5000',
         changeOrigin: true,
-        secure: true,
       }
     } : undefined
   }

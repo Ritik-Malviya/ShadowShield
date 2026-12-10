@@ -1,16 +1,10 @@
 import axios from 'axios';
 
-// IMPORTANT: Hardcoded production URL to solve connection issues
-const PRODUCTION_API_URL = 'https://shadowshield-backend.onrender.com';
+const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 
-// Debug the environment variable
-const apiUrl = import.meta.env.VITE_API_URL || PRODUCTION_API_URL;
-console.log('API URL from environment:', apiUrl);
-console.log('Using production API URL for all requests:', PRODUCTION_API_URL);
-
-// Create an axios instance with hardcoded production base URL for reliability
+// Create an axios instance using environment-configured API URL
 const api = axios.create({
-  baseURL: PRODUCTION_API_URL,
+  baseURL: apiUrl,
   headers: {
     'Content-Type': 'application/json'
   },
@@ -19,50 +13,29 @@ const api = axios.create({
 });
 
 // Add a request interceptor to include the token in requests
-api.interceptors.request.use(  (config) => {
+api.interceptors.request.use(
+  (config) => {
     const token = localStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
-    
-    // CRITICAL: Force the use of production URL and never localhost
-    if (config.url && !config.url.startsWith('http')) {
-      // This is a relative URL, make sure we're using the production base URL
-      if (config.baseURL !== PRODUCTION_API_URL) {
-        console.warn(`Fixing incorrect baseURL: ${config.baseURL}`);
-        config.baseURL = PRODUCTION_API_URL;
-      }
-    } else if (config.url && config.url.includes('localhost')) {
-      // This is an absolute URL that contains localhost, redirect to production
-      console.error(`Intercepted localhost URL: ${config.url}`);
-      config.url = config.url.replace(/https?:\/\/localhost:[0-9]+/g, PRODUCTION_API_URL);
-    }
-    
-    // Log the request URL for debugging
-    console.log(`API Request to: ${config.baseURL}${config.url}`);
+
     return config;
-  },  (error) => {
+  },
+  (error) => {
     return Promise.reject(error);
   }
 );
 
-// Add a response interceptor to log and diagnose errors
+// Add a response interceptor to log errors
 api.interceptors.response.use(
-  (response) => {
-    console.log(`API Response from: ${response.config.url}`, response.status);
-    return response;
-  },
+  (response) => response,
   (error) => {
     if (error.config) {
       console.error(`API Error for ${error.config.method?.toUpperCase()} ${error.config.url}:`);
       console.error(`- Status: ${error.response?.status || 'No response'}`);
       console.error(`- Message: ${error.message}`);
       console.error(`- Full URL: ${error.config.baseURL}${error.config.url}`);
-      
-      // Check if the error is related to using localhost
-      if (error.message?.includes('localhost') || error.config.url?.includes('localhost')) {
-        console.error('WARNING: Detected localhost in URL. This might cause connection issues in production.');
-      }
     } else {
       console.error('API Error:', error.message);
     }
@@ -93,12 +66,36 @@ export const authAPI = {
   }
 };
 
+// Extract readable API error message, including JSON payloads inside Blob responses
+export const extractApiError = async (err: any, fallback: string): Promise<string> => {
+  const responseData = err?.response?.data;
+  if (responseData instanceof Blob) {
+    try {
+      const text = await responseData.text();
+      const parsed = JSON.parse(text);
+      if (parsed?.error || parsed?.message) {
+        return parsed.error || parsed.message;
+      }
+    } catch {
+      // Fall back if blob is not valid JSON
+    }
+  }
+  return err?.response?.data?.error || err?.response?.data?.message || err?.message || fallback;
+};
+
 // File API endpoints
 export const fileAPI = {
   getFileInfo: async (fileId: string) => {
     return api.get(`/api/files/${fileId}`);
   },
-  
+
+  downloadFile: async (fileId: string, options = {}) => {
+    return api.get(`/api/files/${fileId}/download`, {
+      ...options,
+      responseType: 'blob',
+    });
+  },
+
   uploadFile: async (formData: FormData) => {
     return api.post('/api/files', formData, {
       headers: {
@@ -106,34 +103,47 @@ export const fileAPI = {
       }
     });
   },
-  
+
+  updateFileSecurity: async (
+    fileId: string,
+    securityData: {
+      selfDestruct?: boolean;
+      expiresAt?: string;
+      maxAccess?: number;
+      classification?: string;
+      authorizedEmails?: string;
+    }
+  ) => {
+    return api.put(`/api/files/${fileId}/security`, securityData);
+  },
+
   downloadFileWithCode: async (accessCode: string, options = {}) => {
-    console.log("API call: downloadFileWithCode", accessCode, options);
     return api.get(`/api/files/access/${accessCode}/download`, {
       ...options,
       responseType: 'blob',
     });
   },
-    verifyFile: async (formData: FormData) => {
+
+  verifyFile: async (formData: FormData) => {
     return api.post('/api/files/verify', formData, {
       headers: {
         'Content-Type': 'multipart/form-data'
       }
     });
   },
-  
+
   getFiles: async () => {
     return api.get('/api/files');
   },
-  
+
   deleteFile: async (fileId: string) => {
     return api.delete(`/api/files/${fileId}`);
   },
-    getFileInfoByCode: async (accessCode: string) => {
-    console.log(`Getting file info for code: ${accessCode}`);
+
+  getFileInfoByCode: async (accessCode: string) => {
     return api.get(`/api/files/access/${accessCode}/info`);
   },
-  
+
   previewFileWithCode: async (accessCode: string, options = {}) => {
     return api.get(`/api/files/access/${accessCode}/preview`, {
       ...options,

@@ -14,7 +14,7 @@ const UserSchema = new mongoose.Schema({
     required: [true, 'Please add an email'],
     unique: true,
     match: [
-      /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/,
+      /^\S+@\S+\.\S+$/,
       'Please add a valid email'
     ]
   },
@@ -56,9 +56,13 @@ UserSchema.pre('save', async function(next) {
 
 // Sign JWT and return
 UserSchema.methods.getSignedJwtToken = function() {
+  if (!process.env.JWT_SECRET) {
+    throw new Error('JWT_SECRET environment variable is not configured');
+  }
+
   return jwt.sign(
     { id: this._id, role: this.role },
-    process.env.JWT_SECRET || 'yourjwtsecretkey123456',
+    process.env.JWT_SECRET,
     {
       expiresIn: process.env.JWT_EXPIRE || '30d'
     }

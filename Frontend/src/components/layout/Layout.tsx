@@ -2,13 +2,10 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import Navbar from './Navbar';
 import { 
-  Shield, 
   FileText, 
-  MessageSquare, 
   ShieldAlert, 
   Settings, 
   User, 
-  Menu,
   ChevronRight,
   LogOut,
   Home
@@ -31,15 +28,9 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
   const sidebarItems: SidebarItem[] = [
     { name: 'Dashboard', path: '/dashboard', icon: <Home size={20} /> },
     { name: 'Files', path: '/files', icon: <FileText size={20} /> },
-    { name: 'Messages', path: '/messages', icon: <MessageSquare size={20} /> },
     { name: 'Security Log', path: '/security-log', icon: <ShieldAlert size={20} /> },
     { name: 'Settings', path: '/settings', icon: <Settings size={20} /> },
     { name: 'Profile', path: '/profile', icon: <User size={20} /> },
-  ];
-  
-  // Add a special item for API connection testing
-  const debugItems: SidebarItem[] = [
-    { name: 'API Connection Test', path: '/api-connection-test.html', icon: <Shield size={20} /> },
   ];
 
   const handleLogout = async () => {
@@ -101,32 +92,6 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
                 </div>
               </Link>
             ))}
-            
-            {/* Debug items - API testing tools */}
-            <div className="my-4 pt-4 border-t border-gray-800">
-              {sidebarOpen && (
-                <p className="text-xs text-gray-500 mb-2 px-3">Debug Tools</p>
-              )}
-              
-              {debugItems.map((item) => (
-                <a
-                  key={item.path}
-                  href={item.path}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={cn(
-                    "flex items-center py-3 px-3 rounded-md transition-colors",
-                    "text-gray-400 hover:bg-gray-800 hover:text-white",
-                    !sidebarOpen && "justify-center"
-                  )}
-                >
-                  <div className={cn("flex items-center", !sidebarOpen && "justify-center")}>
-                    {item.icon}
-                    {sidebarOpen && <span className="ml-3">{item.name}</span>}
-                  </div>
-                </a>
-              ))}
-            </div>
           </div>
         </div>
         

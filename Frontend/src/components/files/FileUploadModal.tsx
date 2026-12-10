@@ -26,16 +26,23 @@ import {
   Copy,
   AlertTriangle,
 } from "lucide-react";
-import SecurityRulesConfig from "../shared/SecurityRulesConfig";
-import BlockchainVerificationBadge from "../shared/BlockchainVerificationBadge";
-import { fileAPI } from "../../services/api";
+import { extractApiError, fileAPI } from "../../services/api";
 
 interface FileUploadModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onUploadComplete?: () => void;
 }
 
-const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
+const getDefaultSecuritySettings = () => ({
+  classification: "confidential", // public, confidential, secret, top-secret
+  selfDestruct: true,
+  maxAccess: 1,
+  expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+  authorizedEmails: "",
+});
+
+const FileUploadModal = ({ open, onOpenChange, onUploadComplete }: FileUploadModalProps) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStatus, setUploadStatus] = useState<
@@ -45,13 +52,8 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
   const [accessCode, setAccessCode] = useState<string | null>(null);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [fileId, setFileId] = useState<string | null>(null);
-  const [securitySettings, setSecuritySettings] = useState({
-    classification: "confidential", // public, confidential, secret, top-secret
-    selfDestruct: true,
-    maxAccess: 1,
-    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
-    authorizedEmails: "",
-  });
+  const [securitySettings, setSecuritySettings] = useState(getDefaultSecuritySettings);
+  const [isSavingSecurity, setIsSavingSecurity] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [encryptionKey, setEncryptionKey] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -59,11 +61,18 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       setSelectedFile(e.target.files[0]);
+      setUploadStatus("idle");
+      setUploadProgress(0);
+      setFileId(null);
+      setAccessCode(null);
+      setFileUrl(null);
+      setEncryptionKey(null);
       setError(null);
     }
   };
 
   const handleSecuritySettingChange = (key: string, value: any) => {
+    setError(null);
     setSecuritySettings({
       ...securitySettings,
       [key]: value
@@ -72,21 +81,18 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
 
   const handleUpload = async () => {
     if (!selectedFile) {
-      console.error("No file selected");
+      setError("Please select a file before uploading.");
       return;
     }
 
-    console.log("Starting file upload for:", selectedFile.name);
+    setError(null);
     setUploadStatus("uploading");
     setUploadProgress(0);
 
-    // Create a FormData object
     const formData = new FormData();
-    formData.append("file", selectedFile); // This should be the first append
-
-    // Add other fields
+    formData.append("file", selectedFile);
     formData.append("selfDestruct", securitySettings.selfDestruct.toString());
-    formData.append("maxAccess", securitySettings.maxAccess.toString());
+    formData.append("maxAccess", (Number(securitySettings.maxAccess) || 1).toString());
     formData.append("classification", securitySettings.classification);
 
     if (securitySettings.expiresAt) {
@@ -96,68 +102,126 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
     if (securitySettings.authorizedEmails) {
       formData.append("authorizedEmails", securitySettings.authorizedEmails);
     }
-    
-    console.log("Form data created with file:", selectedFile.name);
-    
-    // Debug log the form data
-    for (let [key, value] of formData.entries()) {
-      console.log(`${key}: ${value instanceof File ? `File: ${value.name}` : value}`);
-    }
 
-    // Simulated progress updates
     const progressInterval = setInterval(() => {
-      setUploadProgress((prev) => {
-        if (prev >= 90) {
-          clearInterval(progressInterval);
-          return 90;
-        }
-        return prev + 10;
-      });
+      setUploadProgress((prev) => (prev >= 90 ? 90 : prev + 10));
     }, 300);
-    
-    // Actual upload
-    const response = await fileAPI.uploadFile(formData);
-    
-    clearInterval(progressInterval);
-    setUploadProgress(100);
-    
-    // Simulated encryption and verification steps for UI feedback
-    setUploadStatus("encrypting");
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setUploadStatus("verifying");
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setUploadStatus("complete");
-    
-    // Set the access code and file URL for sharing
-    if (response.data && response.data.data) {
-      setAccessCode(response.data.data.accessCode);
-      setFileId(response.data.data._id);
-      setEncryptionKey(response.data.data.encryptionKey);
-      setFileUrl(`${window.location.origin}/access/${response.data.data.accessCode}`);
-      
-      // Add encryption key
-      setEncryptionKey(response.data.data.encryptionKey);
-      
-      // Move to next step after successful upload
-      setCurrentStep(2);
+
+    try {
+      const response = await fileAPI.uploadFile(formData);
+      clearInterval(progressInterval);
+      setUploadProgress(100);
+
+      setUploadStatus("encrypting");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      setUploadStatus("verifying");
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      setUploadStatus("complete");
+
+      if (response.data && response.data.data) {
+        const uploaded = response.data.data;
+        setAccessCode(uploaded.accessCode);
+        setFileId(uploaded._id);
+        setEncryptionKey(uploaded.encryptionKey);
+        setFileUrl(`${window.location.origin}/access/${uploaded.accessCode}`);
+        setCurrentStep(2);
+      } else {
+        throw new Error("Unexpected response from upload endpoint.");
+      }
+    } catch (err: any) {
+      clearInterval(progressInterval);
+      setUploadStatus("error");
+      setUploadProgress(0);
+      const message = await extractApiError(err, "File upload failed. Please try again.");
+      setError(message);
+      toast({
+        title: "Upload Failed",
+        description: message,
+        variant: "destructive",
+      });
     }
   };
 
-  const handleNextStep = () => {
-    if (currentStep < 3) {
-      setCurrentStep(currentStep + 1);
+  const handleSaveSecurityAndNext = async () => {
+    if (!fileId) {
+      setError("Uploaded file ID is missing. Please re-upload the file.");
+      return;
+    }
+
+    const parsedMaxAccess = Number(securitySettings.maxAccess);
+    if (!Number.isFinite(parsedMaxAccess) || parsedMaxAccess < 1 || parsedMaxAccess > 100) {
+      setError("Maximum access count must be between 1 and 100.");
+      return;
+    }
+
+    let expiresAtIso: string | undefined;
+    if (securitySettings.expiresAt) {
+      const parsedDate = new Date(securitySettings.expiresAt);
+      if (isNaN(parsedDate.getTime()) || parsedDate <= new Date()) {
+        setError("Self-destruction time must be a valid future date.");
+        return;
+      }
+      expiresAtIso = parsedDate.toISOString();
+    }
+
+    setError(null);
+    setIsSavingSecurity(true);
+
+    try {
+      await fileAPI.updateFileSecurity(fileId, {
+        selfDestruct: securitySettings.selfDestruct,
+        maxAccess: parsedMaxAccess,
+        classification: securitySettings.classification,
+        expiresAt: expiresAtIso,
+        authorizedEmails: securitySettings.authorizedEmails,
+      });
+
+      toast({
+        title: "Security Settings Saved",
+        description: "File security configuration has been applied.",
+      });
+      setCurrentStep(3);
+    } catch (err: any) {
+      const message = await extractApiError(err, "Failed to update security settings.");
+      setError(message);
+      toast({
+        title: "Security Update Failed",
+        description: message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsSavingSecurity(false);
     }
   };
 
   const handlePrevStep = () => {
+    setError(null);
     if (currentStep > 1) {
       setCurrentStep(currentStep - 1);
     }
   };
 
   const handleClose = () => {
+    const didUpload = Boolean(fileId);
+    setSelectedFile(null);
+    setUploadProgress(0);
+    setUploadStatus("idle");
+    setCurrentStep(1);
+    setAccessCode(null);
+    setFileUrl(null);
+    setFileId(null);
+    setEncryptionKey(null);
+    setSecuritySettings(getDefaultSecuritySettings());
+    setError(null);
+    setIsSavingSecurity(false);
+
     onOpenChange(false);
-    navigate('/dashboard');
+    if (didUpload) {
+      onUploadComplete?.();
+    }
+    if (window.location.pathname !== "/files") {
+      navigate('/files');
+    }
   };
 
   const copyToClipboard = (text: string) => {
@@ -245,7 +309,7 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
                       : uploadStatus === "encrypting"
                       ? "Encrypting..."
                       : uploadStatus === "verifying"
-                      ? "Blockchain Verification..."
+                      ? "Finalizing..."
                       : uploadStatus === "error"
                       ? "Upload Failed"
                       : "Complete"}
@@ -270,7 +334,9 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
 
                 {uploadStatus === "complete" && (
                   <div className="flex justify-center py-1 sm:py-2">
-                    <BlockchainVerificationBadge />
+                    <Badge variant="outline" className="bg-emerald-900/30 text-emerald-400 border-emerald-700 text-xs">
+                      AES-256-CBC Encrypted
+                    </Badge>
                   </div>
                 )}
               </div>
@@ -281,6 +347,12 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
         return (
           <div className="space-y-4 sm:space-y-5 max-h-[40vh] sm:max-h-[45vh] md:max-h-[50vh] lg:max-h-[55vh] overflow-y-auto pr-1 sm:pr-2">
             <div className="bg-black/10 border border-gray-700 rounded-lg p-3 sm:p-4 lg:p-6">
+              {error && (
+                <div className="bg-red-900/20 border border-red-800 rounded-lg p-3 text-red-400 flex items-center mb-4">
+                  <AlertTriangle className="h-4 w-4 mr-2 flex-shrink-0" />
+                  <p className="text-sm">{error}</p>
+                </div>
+              )}
               <div className="flex items-center space-x-2 sm:space-x-3 mb-3 sm:mb-4 lg:mb-5">
                 <Shield className="h-4 w-4 sm:h-5 sm:w-5 lg:h-6 lg:w-6 text-yellow-500" />
                 <h3 className="text-base sm:text-lg lg:text-xl font-medium">Security Configuration</h3>
@@ -340,9 +412,9 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
                       id="max-access" 
                       type="number" 
                       min="1" 
-                      max="10" 
+                      max="100" 
                       value={securitySettings.maxAccess}
-                      onChange={(e) => handleSecuritySettingChange('maxAccess', parseInt(e.target.value))}
+                      onChange={(e) => handleSecuritySettingChange('maxAccess', parseInt(e.target.value, 10) || 1)}
                       className="bg-black/20 border-gray-700"
                     />
                     <p className="text-xs text-gray-400">File will self-destruct after this many access attempts</p>
@@ -358,6 +430,12 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
             </div>
 
             <div className="bg-black/10 border border-gray-700 rounded-lg p-3 sm:p-4 lg:p-6">
+              {error && (
+                <div className="bg-red-900/20 border border-red-800 rounded-lg p-3 text-red-400 flex items-center mb-4">
+                  <AlertTriangle className="h-4 w-4 mr-2 flex-shrink-0" />
+                  <p className="text-sm">{error}</p>
+                </div>
+              )}
               <div className="flex items-center space-x-2 sm:space-x-3 mb-3 sm:mb-4 lg:mb-5">
                 <Lock className="h-4 w-4 sm:h-5 sm:w-5 lg:h-6 lg:w-6 text-primary" />
                 <h3 className="text-base sm:text-lg lg:text-xl font-medium">Access Control</h3>
@@ -444,9 +522,11 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
 
                 <div className="flex justify-between items-center py-1.5 sm:py-2 lg:py-2.5 border-b border-gray-700">
                   <span className="text-xs sm:text-sm lg:text-base text-gray-400">
-                    Blockchain Verification:
+                    Encryption:
                   </span>
-                  <BlockchainVerificationBadge />
+                  <Badge variant="outline" className="bg-emerald-900/30 text-emerald-400 border-emerald-700 text-xs">
+                    AES-256-CBC
+                  </Badge>
                 </div>
 
                 <div className="flex justify-between items-center py-1.5 sm:py-2 lg:py-2.5 border-b border-gray-700">
@@ -581,7 +661,7 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
               ? "Upload your classified file with advanced security protocols."
               : currentStep === 2
                 ? "Set self-destruction rules and access controls."
-                : "Your file is now secured with blockchain verification and ready to share."}
+                : "Your file is encrypted and ready to share."}
           </DialogDescription>
           <Button
             className="absolute right-3 top-3 sm:right-4 sm:top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground h-7 w-7 sm:h-8 sm:w-8 lg:h-9 lg:w-9 p-0"
@@ -646,8 +726,17 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
             {currentStep < 3 ? (
               <Button
                 className="h-8 sm:h-9 lg:h-10 text-xs sm:text-sm lg:text-base px-3 sm:px-4 lg:px-5 w-full sm:w-auto"
-                onClick={currentStep === 1 ? handleUpload : handleNextStep}
-                disabled={(currentStep === 1 && (!selectedFile || uploadStatus === "uploading")) || (uploadStatus === "error")}
+                onClick={
+                  currentStep === 1
+                    ? uploadStatus === "complete"
+                      ? () => setCurrentStep(2)
+                      : handleUpload
+                    : handleSaveSecurityAndNext
+                }
+                disabled={
+                  (currentStep === 1 && (!selectedFile || uploadStatus === "uploading" || uploadStatus === "encrypting" || uploadStatus === "verifying")) ||
+                  (currentStep === 2 && isSavingSecurity)
+                }
               >
                 {currentStep === 1 
                   ? selectedFile && uploadStatus === "complete" 
@@ -655,7 +744,9 @@ const FileUploadModal = ({ open, onOpenChange }: FileUploadModalProps) => {
                     : selectedFile
                       ? "Upload File"
                       : "Select & Upload File"
-                  : "Complete Setup"}
+                  : isSavingSecurity
+                    ? "Saving Settings..."
+                    : "Complete Setup"}
               </Button>
             ) : (
               <Button 

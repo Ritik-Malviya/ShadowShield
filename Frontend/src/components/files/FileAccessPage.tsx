@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import { fileAPI } from '../../services/api';
+import { extractApiError, fileAPI } from '../../services/api';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { toast } from '../ui/use-toast';
@@ -12,10 +12,13 @@ const FileAccessPage = () => {
   const [decryptionKey, setDecryptionKey] = useState('');
   const [downloading, setDownloading] = useState(false);
   const [previewing, setPreviewing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isPreviewable, setIsPreviewable] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
+
+  const requiresKey = Boolean(fileInfo?.requiresKey);
 
   // Check if file type is previewable
   const checkIfPreviewable = (fileType: string) => {
@@ -26,8 +29,6 @@ const FileAccessPage = () => {
       'audio/mpeg', 'audio/wav', 'audio/ogg',
       'video/mp4', 'video/webm', 'video/ogg'
     ];
-    console.log("File type:", fileType);
-    console.log("Is previewable:", previewableTypes.includes(fileType));
     return previewableTypes.includes(fileType);
   };
 
@@ -35,25 +36,21 @@ const FileAccessPage = () => {
   useEffect(() => {
     const fetchFileInfo = async () => {
       if (!accessId) {
-        setError('No access code provided.');
+        setLoadError('No access code provided.');
         setLoading(false);
         return;
       }
 
-      console.log("Access code from URL:", accessId);
-
       try {
         const response = await fileAPI.getFileInfoByCode(accessId);
-        setFileInfo(response.data.data);
-        
-        // Check if file is previewable
-        const fileType = response.data.data.type || response.data.data.mimeType;
-        console.log("File type:", fileType);
-        const canPreview = checkIfPreviewable(fileType);
-        setIsPreviewable(canPreview);
-        console.log("Is previewable:", canPreview);
+        const info = response.data.data;
+        setFileInfo(info);
+
+        const fileType = info.type || info.mimeType;
+        setIsPreviewable(checkIfPreviewable(fileType));
       } catch (err: any) {
-        setError(err.response?.data?.error || 'Failed to fetch file info.');
+        const message = await extractApiError(err, 'Failed to fetch file info.');
+        setLoadError(message);
       } finally {
         setLoading(false);
       }
@@ -64,21 +61,24 @@ const FileAccessPage = () => {
 
   // Handle file download
   const handleDownload = async () => {
-    if (!accessId || !decryptionKey) {
-      setError('Access code and decryption key are required.');
+    if (!accessId) {
+      setActionError('Access code is required.');
+      return;
+    }
+
+    const trimmedKey = decryptionKey.trim();
+    if (requiresKey && !trimmedKey) {
+      setActionError('This top-secret file requires an encryption key.');
       return;
     }
 
     setDownloading(true);
-    setError(null);
+    setActionError(null);
 
     try {
-      const response = await fileAPI.downloadFileWithCode(accessId, {
-        params: { key: decryptionKey },
-        responseType: 'blob',
-      });
+      const options = trimmedKey ? { params: { key: trimmedKey } } : {};
+      const response = await fileAPI.downloadFileWithCode(accessId, options);
 
-      // Create a download link
       const blob = new Blob([response.data], { type: fileInfo?.type || 'application/octet-stream' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -87,6 +87,7 @@ const FileAccessPage = () => {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
 
       toast({
         title: 'Download Complete',
@@ -94,7 +95,8 @@ const FileAccessPage = () => {
         duration: 3000,
       });
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to download file.');
+      const message = await extractApiError(err, 'Failed to download file.');
+      setActionError(message);
     } finally {
       setDownloading(false);
     }
@@ -102,26 +104,32 @@ const FileAccessPage = () => {
 
   // Handle file preview
   const handlePreview = async () => {
-    if (!accessId || !decryptionKey) {
-      setError('Access code and decryption key are required.');
+    if (!accessId) {
+      setActionError('Access code is required.');
+      return;
+    }
+
+    const trimmedKey = decryptionKey.trim();
+    if (requiresKey && !trimmedKey) {
+      setActionError('This top-secret file requires an encryption key.');
       return;
     }
 
     if (!isPreviewable) {
-      setError('This file type cannot be previewed in browser.');
+      setActionError('This file type cannot be previewed in browser.');
       return;
     }
 
     setPreviewing(true);
-    setError(null);
+    setActionError(null);
 
     try {
-      const response = await fileAPI.previewFileWithCode(accessId, {
-        params: { key: decryptionKey },
-        responseType: 'blob',
-      });
+      const options = trimmedKey ? { params: { key: trimmedKey } } : {};
+      const response = await fileAPI.previewFileWithCode(accessId, options);
 
-      // Create a blob URL for previewing
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
       const blob = new Blob([response.data], { type: fileInfo?.type || 'application/octet-stream' });
       const url = window.URL.createObjectURL(blob);
       setPreviewUrl(url);
@@ -132,7 +140,8 @@ const FileAccessPage = () => {
         duration: 3000,
       });
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to preview file.');
+      const message = await extractApiError(err, 'Failed to preview file.');
+      setActionError(message);
     } finally {
       setPreviewing(false);
     }
@@ -155,10 +164,10 @@ const FileAccessPage = () => {
     );
   }
 
-  if (error) {
+  if (loadError) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-950 text-white">
-        <p className="text-red-500">{error}</p>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-950 text-white p-4">
+        <p className="text-red-500 text-center">{loadError}</p>
       </div>
     );
   }
@@ -194,17 +203,33 @@ const FileAccessPage = () => {
             ? `${(fileInfo.size / (1024 * 1024)).toFixed(2)} MB`
             : `${(fileInfo.size / 1024).toFixed(2)} KB`}
         </p>
+
+        {requiresKey && (
+          <p className="text-xs text-amber-400 mb-3">
+            {fileInfo?.requiresKeyMessage || 'This top-secret file requires an encryption key.'}
+          </p>
+        )}
+
+        {actionError && (
+          <div className="bg-red-900/30 border border-red-800 rounded p-2.5 text-red-400 text-xs mb-3">
+            {actionError}
+          </div>
+        )}
+
         <Input
           type="text"
-          placeholder="Enter decryption key"
+          placeholder={requiresKey ? 'Enter decryption key (required)' : 'Enter decryption key (optional)'}
           value={decryptionKey}
-          onChange={(e) => setDecryptionKey(e.target.value)}
+          onChange={(e) => {
+            setDecryptionKey(e.target.value);
+            if (actionError) setActionError(null);
+          }}
           className="mb-4"
         />
         <div className="flex space-x-2">
           <Button
             onClick={handleDownload}
-            disabled={downloading || !decryptionKey}
+            disabled={downloading || (requiresKey && !decryptionKey.trim())}
             className="flex-1"
           >
             {downloading ? 'Downloading...' : 'Download File'}
@@ -213,7 +238,7 @@ const FileAccessPage = () => {
           {isPreviewable && (
             <Button
               onClick={handlePreview}
-              disabled={previewing || !decryptionKey}
+              disabled={previewing || (requiresKey && !decryptionKey.trim())}
               className="flex-1"
               variant="outline"
             >

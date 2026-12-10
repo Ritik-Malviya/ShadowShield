@@ -15,9 +15,10 @@ type ActivityType =
   | "access"
   | "expiration"
   | "destruction"
-  | "security";
+  | "security"
+  | "authentication";
 
-interface ActivityItem {
+export interface ActivityItem {
   id: string;
   type: ActivityType;
   title: string;
@@ -29,7 +30,7 @@ interface ActivityItem {
   };
   fileId?: string;
   fileName?: string;
-  verified: boolean;
+  verified?: boolean;
   securityLevel?: "low" | "medium" | "high";
 }
 
@@ -50,6 +51,8 @@ const getActivityIcon = (type: ActivityType) => {
       return <Trash2 className="h-5 w-5 text-red-500" />;
     case "security":
       return <AlertTriangle className="h-5 w-5 text-orange-500" />;
+    case "authentication":
+      return <Shield className="h-5 w-5 text-cyan-500" />;
     default:
       return <Shield className="h-5 w-5 text-blue-500" />;
   }
@@ -75,7 +78,7 @@ const getSecurityLevelBadge = (level?: "low" | "medium" | "high") => {
 };
 
 const ActivityFeed = ({
-  activities = defaultActivities,
+  activities = [],
   maxItems = 10,
 }: ActivityFeedProps) => {
   const displayActivities = activities.slice(0, maxItems);
@@ -172,74 +175,5 @@ const ActivityFeed = ({
     </Card>
   );
 };
-
-// Default mock data
-const defaultActivities: ActivityItem[] = [
-  {
-    id: "1",
-    type: "upload",
-    title: "Mission Brief Uploaded",
-    description:
-      "Operation Nightfall documents uploaded with 24hr self-destruct timer",
-    timestamp: "10 minutes ago",
-    user: {
-      name: "Agent Smith",
-      avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Smith",
-    },
-    fileName: "nightfall_brief_v2.pdf",
-    verified: true,
-    securityLevel: "high",
-  },
-  {
-    id: "2",
-    type: "access",
-    title: "Classified File Accessed",
-    description: "Agent accessed Operation Blackout files using one-time key",
-    timestamp: "1 hour ago",
-    user: {
-      name: "Agent Johnson",
-      avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Johnson",
-    },
-    fileName: "blackout_intel.zip",
-    verified: true,
-    securityLevel: "medium",
-  },
-  {
-    id: "3",
-    type: "security",
-    title: "Security Alert",
-    description:
-      "Multiple failed access attempts detected from unauthorized IP",
-    timestamp: "3 hours ago",
-    fileId: "file-456",
-    fileName: "asset_locations.enc",
-    verified: true,
-    securityLevel: "high",
-  },
-  {
-    id: "4",
-    type: "destruction",
-    title: "Emergency Destruction",
-    description: "Manual kill switch activated for compromised documents",
-    timestamp: "Yesterday",
-    user: {
-      name: "Director Hayes",
-      avatar: "https://api.dicebear.com/7.x/avataaars/svg?seed=Hayes",
-    },
-    fileName: "field_agents.dat",
-    verified: true,
-    securityLevel: "high",
-  },
-  {
-    id: "5",
-    type: "expiration",
-    title: "Automatic Expiration",
-    description: "Time-based destruction completed for temporary access files",
-    timestamp: "2 days ago",
-    fileName: "meeting_coordinates.enc",
-    verified: true,
-    securityLevel: "medium",
-  },
-];
 
 export default ActivityFeed;

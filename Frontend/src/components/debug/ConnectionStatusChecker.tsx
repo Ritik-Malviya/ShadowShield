@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 
-// IMPORTANT: Hardcoded production URL to solve connection issues
-const PRODUCTION_API_URL = 'https://shadowshield-backend.onrender.com';
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 
 interface ConnectionStatus {
   connected: boolean;
@@ -15,7 +14,7 @@ interface ConnectionStatus {
 const EnhancedConnectionMonitor: React.FC = () => {
   const [status, setStatus] = useState<ConnectionStatus>({
     connected: false,
-    backendUrl: PRODUCTION_API_URL,
+    backendUrl: API_URL,
     lastChecked: 'Not checked yet',
   });
   const [visible, setVisible] = useState<boolean>(false);
@@ -35,11 +34,8 @@ const EnhancedConnectionMonitor: React.FC = () => {
     
     try {
       console.log('Checking backend connection...');
-      const response = await axios.get(`${PRODUCTION_API_URL}/health`, { 
-        timeout: 5000,
-        headers: {
-          'Origin': window.location.origin
-        }
+      const response = await axios.get(`${API_URL}/health`, {
+        timeout: 5000
       });
       
       const endTime = Date.now();
@@ -49,7 +45,7 @@ const EnhancedConnectionMonitor: React.FC = () => {
         console.log('Backend connection successful');
         setStatus({
           connected: true,
-          backendUrl: PRODUCTION_API_URL,
+          backendUrl: API_URL,
           lastChecked: new Date().toLocaleTimeString(),
           roundTripTime
         });
@@ -57,7 +53,7 @@ const EnhancedConnectionMonitor: React.FC = () => {
         console.warn('Backend returned unexpected response', response.data);
         setStatus({
           connected: false,
-          backendUrl: PRODUCTION_API_URL,
+          backendUrl: API_URL,
           lastChecked: new Date().toLocaleTimeString(),
           error: 'Backend returned unexpected response',
           roundTripTime
@@ -67,7 +63,7 @@ const EnhancedConnectionMonitor: React.FC = () => {
       console.error('Backend connection failed:', error);
       setStatus({
         connected: false,
-        backendUrl: PRODUCTION_API_URL,
+        backendUrl: API_URL,
         lastChecked: new Date().toLocaleTimeString(),
         error: error.message || 'Unknown error'
       });

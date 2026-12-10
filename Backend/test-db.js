@@ -16,7 +16,7 @@ if (!process.env.MONGO_URI) {
   const sampleContent = `NODE_ENV=development
 PORT=5000
 MONGO_URI=mongodb://localhost:27017/shadowshield
-JWT_SECRET=yourjwtsecretkey123456
+JWT_SECRET=replace_with_a_strong_random_secret
 JWT_EXPIRE=30d
 JWT_COOKIE_EXPIRE=30
 FILE_UPLOAD_PATH=${path.join(__dirname, 'public', 'uploads').replace(/\\/g, '/')}`;
